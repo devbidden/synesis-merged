@@ -1,6 +1,6 @@
 import './telegram-float.css'
 
-const configuredUrl = (import.meta.env.VITE_TELEGRAM_CHANNEL_URL || 't.me/synesisbot').trim()
+const configuredUrl = (import.meta.env.VITE_TELEGRAM_CHANNEL_URL || 't.me/synesis_official').trim()
 const channelUrl = configuredUrl && !/^https?:\/\//i.test(configuredUrl)
   ? `https://${configuredUrl}`
   : configuredUrl
