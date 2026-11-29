@@ -35,7 +35,7 @@ The current data model has no standalone user account collection, so `/users` re
 
 Create a **public** Blob store in Vercel Storage and connect it to the backend project. Add its `BLOB_READ_WRITE_TOKEN` to the backend project's Production environment (and Preview/Development if you use those). The admin upload first requests a short-lived upload token from the authenticated API, sends the `.ex5` directly from the browser to Blob, then saves the resulting URL and file metadata in MongoDB. This avoids routing the file through a Vercel Function and keeps the active download URL persistent. The backend uses the Blob URL for `GET /api/download/ea`; successful download requests continue incrementing the MongoDB counter.
 
-The free download is the EA shell; customers still need a valid Synesis license to activate it. A legacy local-file fallback remains for self-hosted deployments.
+The free download is the EA shell; customers still need a valid Synesis license to activate it. `synesisAI.ex5` is bundled with the backend deployment and serves as the download fallback when Blob is not configured or the saved Blob is missing. To publish a replacement through the admin uploader, configure `BLOB_READ_WRITE_TOKEN` for the backend deployment.
 
 ## Customer subscription cancellation
 

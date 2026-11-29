@@ -5,15 +5,31 @@ const crypto = require('crypto');
 const { Transform } = require('stream');
 const { pipeline } = require('stream/promises');
 const { handleUpload } = require('@vercel/blob/client');
-const { head } = require('@vercel/blob');
+const { BlobNotFoundError, head } = require('@vercel/blob');
 const DownloadStat = require('../models/DownloadStat');
 
 const MAX_FILE_SIZE = 100 * 1024 * 1024;
 const EA_FILENAME = 'synesis-ea.ex5';
+const bundledEAFilePath = path.join(__dirname, '../synesisAI.ex5');
 const uploadDirectory = () => process.env.EA_UPLOAD_DIR
     ? path.resolve(process.env.EA_UPLOAD_DIR)
     : path.join(__dirname, '../uploads');
 const eaFilePath = () => path.join(uploadDirectory(), EA_FILENAME);
+const getLocalEAFile = async () => {
+    const candidates = process.env.VERCEL
+        ? [bundledEAFilePath, eaFilePath()]
+        : [eaFilePath(), bundledEAFilePath];
+
+    for (const filePath of candidates) {
+        try {
+            const stat = await fsp.stat(filePath);
+            if (stat.isFile()) return { filePath, stat };
+        } catch (error) {
+            if (error.code !== 'ENOENT') throw error;
+        }
+    }
+    return null;
+};
 const isPublicBlobUrl = (value) => {
     try {
         const url = new URL(value);
@@ -25,21 +41,18 @@ const isPublicBlobUrl = (value) => {
 
 const getEAFileStatus = async (req, res) => {
     try {
-        const [file, downloadStat] = await Promise.all([
-            fsp.stat(eaFilePath()).catch((error) => {
-                if (error.code === 'ENOENT') return null;
-                throw error;
-            }),
+        const [localFile, downloadStat] = await Promise.all([
+            getLocalEAFile(),
             DownloadStat.findById('ea-file').lean()
         ]);
         const blobAvailable = isPublicBlobUrl(downloadStat?.fileUrl);
         return res.json({
             success: true,
-            available: blobAvailable || !!file?.isFile(),
+            available: blobAvailable || !!localFile,
             uploadMode: process.env.BLOB_READ_WRITE_TOKEN ? 'blob' : (process.env.VERCEL ? 'unconfigured' : 'local'),
             fileName: EA_FILENAME,
-            size: blobAvailable ? downloadStat.fileSize : (file?.size || null),
-            updatedAt: blobAvailable ? downloadStat.fileUpdatedAt : (file?.mtime || null),
+            size: blobAvailable ? downloadStat.fileSize : (localFile?.stat.size || null),
+            updatedAt: blobAvailable ? downloadStat.fileUpdatedAt : (localFile?.stat.mtime || null),
             downloadCount: downloadStat?.count || 0,
             lastDownloadedAt: downloadStat?.lastDownloadedAt || null
         });
@@ -93,14 +106,11 @@ const uploadLocalEAFile = async (req, res) => {
 
 const getPublicEAFileStatus = async (req, res) => {
     try {
-        const [file, downloadStat] = await Promise.all([
-            fsp.stat(eaFilePath()).catch((error) => {
-                if (error.code === 'ENOENT') return null;
-                throw error;
-            }),
+        const [localFile, downloadStat] = await Promise.all([
+            getLocalEAFile(),
             DownloadStat.findById('ea-file').lean()
         ]);
-        return res.json({ success: true, available: isPublicBlobUrl(downloadStat?.fileUrl) || !!file?.isFile() });
+        return res.json({ success: true, available: isPublicBlobUrl(downloadStat?.fileUrl) || !!localFile });
     } catch (error) {
         console.error('Public EA file status error:', error);
         return res.status(500).json({ success: false, message: 'Unable to check the EA download.' });
@@ -172,23 +182,31 @@ const saveEAFileMetadata = async (req, res) => {
 const downloadEAFile = async (req, res) => {
     try {
         const downloadStat = await DownloadStat.findById('ea-file').lean();
-        if (isPublicBlobUrl(downloadStat?.fileUrl)) {
-            // Always derive the download link from the canonical public Blob URL.
-            // `downloadUrl` is convenience metadata and may be stale in older records.
-            const targetUrl = new URL(downloadStat.fileUrl);
-            targetUrl.searchParams.set('download', '1');
-            const target = targetUrl.toString();
-            await DownloadStat.updateOne(
-                { _id: 'ea-file' },
-                { $inc: { count: 1 }, $set: { lastDownloadedAt: new Date() } },
-                { upsert: true }
-            );
-            return res.redirect(302, target);
+        if (isPublicBlobUrl(downloadStat?.fileUrl) && process.env.BLOB_READ_WRITE_TOKEN) {
+            try {
+                await head(downloadStat.fileUrl);
+                // Derive the download URL from the canonical URL so stale metadata cannot break it.
+                const targetUrl = new URL(downloadStat.fileUrl);
+                targetUrl.searchParams.set('download', '1');
+                await DownloadStat.updateOne(
+                    { _id: 'ea-file' },
+                    { $inc: { count: 1 }, $set: { lastDownloadedAt: new Date() } },
+                    { upsert: true }
+                );
+                return res.redirect(302, targetUrl.toString());
+            } catch (error) {
+                if (!(error instanceof BlobNotFoundError)) {
+                    console.error('EA Blob download check failed; using bundled file when available:', error);
+                }
+            }
         }
 
-        const filePath = eaFilePath();
-        await fsp.access(filePath, fs.constants.R_OK);
-        return res.download(filePath, EA_FILENAME, (error) => {
+        const localFile = await getLocalEAFile();
+        if (!localFile) {
+            return res.status(404).json({ success: false, message: 'The EA download is not available yet.' });
+        }
+        await fsp.access(localFile.filePath, fs.constants.R_OK);
+        return res.download(localFile.filePath, EA_FILENAME, (error) => {
             if (error) {
                 console.error('EA file transfer error:', error);
                 if (!res.headersSent) res.status(500).json({ success: false, message: 'Unable to download the EA file.' });
