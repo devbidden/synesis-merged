@@ -177,8 +177,12 @@ const saveEAFileMetadata = async (req, res) => {
 const downloadEAFile = async (req, res) => {
     try {
         const downloadStat = await DownloadStat.findById('ea-file').lean();
-        if (isPublicBlobUrl(downloadStat?.downloadUrl || downloadStat?.fileUrl)) {
-            const target = downloadStat.downloadUrl || downloadStat.fileUrl;
+        if (isPublicBlobUrl(downloadStat?.fileUrl)) {
+            // Always derive the download link from the canonical public Blob URL.
+            // `downloadUrl` is convenience metadata and may be stale in older records.
+            const targetUrl = new URL(downloadStat.fileUrl);
+            targetUrl.searchParams.set('download', '1');
+            const target = targetUrl.toString();
             await DownloadStat.updateOne(
                 { _id: 'ea-file' },
                 { $inc: { count: 1 }, $set: { lastDownloadedAt: new Date() } },
