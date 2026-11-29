@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const { Transform } = require('stream');
 const { pipeline } = require('stream/promises');
 const { handleUpload } = require('@vercel/blob/client');
-const { del, head } = require('@vercel/blob');
+const { head } = require('@vercel/blob');
 const DownloadStat = require('../models/DownloadStat');
 
 const MAX_FILE_SIZE = 100 * 1024 * 1024;
@@ -151,17 +151,12 @@ const saveEAFileMetadata = async (req, res) => {
         if (metadata.size <= 0) return res.status(400).json({ success: false, message: 'The uploaded EA file is empty.' });
         if (metadata.size > MAX_FILE_SIZE) return res.status(413).json({ success: false, message: 'The EA file must be smaller than 100 MB.' });
 
-        const previous = await DownloadStat.findById('ea-file').lean();
         const fileUpdatedAt = metadata.uploadedAt || new Date();
         const record = await DownloadStat.findOneAndUpdate(
             { _id: 'ea-file' },
             { $set: { fileUrl, downloadUrl: metadata.downloadUrl, blobPathname: metadata.pathname, fileSize: metadata.size, fileUpdatedAt } },
             { upsert: true, new: true, setDefaultsOnInsert: true }
         ).lean();
-
-        if (previous?.fileUrl && previous.fileUrl !== fileUrl && isPublicBlobUrl(previous.fileUrl)) {
-            del(previous.fileUrl).catch((error) => console.error('Old EA Blob cleanup failed:', error));
-        }
 
         return res.json({
             success: true,
