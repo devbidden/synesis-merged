@@ -2,7 +2,7 @@ const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
 const crypto = require('crypto');
-const { Transform } = require('stream');
+const { Readable, Transform } = require('stream');
 const { pipeline } = require('stream/promises');
 const { handleUpload } = require('@vercel/blob/client');
 const { BlobNotFoundError, head } = require('@vercel/blob');
@@ -184,18 +184,27 @@ const downloadEAFile = async (req, res) => {
         const downloadStat = await DownloadStat.findById('ea-file').lean();
         if (isPublicBlobUrl(downloadStat?.fileUrl) && process.env.BLOB_READ_WRITE_TOKEN) {
             try {
-                await head(downloadStat.fileUrl);
-                // Derive the download URL from the canonical URL so stale metadata cannot break it.
-                const targetUrl = new URL(downloadStat.fileUrl);
-                // Vercel Blob otherwise derives the download name from its randomized pathname.
-                targetUrl.searchParams.set('download', EA_FILENAME);
+                const metadata = await head(downloadStat.fileUrl);
+                const blobResponse = await fetch(downloadStat.fileUrl);
+                if (!blobResponse.ok || !blobResponse.body) {
+                    throw new Error(`EA Blob download returned ${blobResponse.status}`);
+                }
+                res.status(200);
+                res.setHeader('Content-Type', 'application/octet-stream');
+                res.setHeader('Content-Disposition', `attachment; filename="${EA_FILENAME}"`);
+                res.setHeader('Content-Length', metadata.size);
+                await pipeline(Readable.fromWeb(blobResponse.body), res);
                 await DownloadStat.updateOne(
                     { _id: 'ea-file' },
                     { $inc: { count: 1 }, $set: { lastDownloadedAt: new Date() } },
                     { upsert: true }
                 );
-                return res.redirect(302, targetUrl.toString());
+                return;
             } catch (error) {
+                if (res.headersSent) {
+                    console.error('EA Blob file transfer failed:', error);
+                    return;
+                }
                 if (!(error instanceof BlobNotFoundError)) {
                     console.error('EA Blob download check failed; using bundled file when available:', error);
                 }
