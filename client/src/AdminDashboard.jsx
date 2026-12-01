@@ -290,7 +290,7 @@ function EAFileManager({ token }) {
     try {
       let result
       if (status?.uploadMode === 'blob') {
-        const blob = await uploadToBlob('synesis-ea/synesis-ea.ex5', file, {
+        const blob = await uploadToBlob('synesis-ea/synesisAI.ex5', file, {
           access: 'public',
           contentType: 'application/octet-stream',
           handleUploadUrl: `${API_URL}/api/admin/ea-file/upload-token`,

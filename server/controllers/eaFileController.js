@@ -9,7 +9,7 @@ const { BlobNotFoundError, head } = require('@vercel/blob');
 const DownloadStat = require('../models/DownloadStat');
 
 const MAX_FILE_SIZE = 100 * 1024 * 1024;
-const EA_FILENAME = 'synesis-ea.ex5';
+const EA_FILENAME = 'synesisAI.ex5';
 const bundledEAFilePath = path.join(__dirname, '../synesisAI.ex5');
 const uploadDirectory = () => process.env.EA_UPLOAD_DIR
     ? path.resolve(process.env.EA_UPLOAD_DIR)
@@ -187,7 +187,8 @@ const downloadEAFile = async (req, res) => {
                 await head(downloadStat.fileUrl);
                 // Derive the download URL from the canonical URL so stale metadata cannot break it.
                 const targetUrl = new URL(downloadStat.fileUrl);
-                targetUrl.searchParams.set('download', '1');
+                // Vercel Blob otherwise derives the download name from its randomized pathname.
+                targetUrl.searchParams.set('download', EA_FILENAME);
                 await DownloadStat.updateOne(
                     { _id: 'ea-file' },
                     { $inc: { count: 1 }, $set: { lastDownloadedAt: new Date() } },
