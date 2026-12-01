@@ -8,12 +8,13 @@ All routes are under `/api/admin`:
 | --- | --- | --- |
 | `POST` | `/auth/login` | Exchange `{ "apiKey": "..." }` for a short-lived admin session token. This login route is rate-limited. |
 
-The website dashboard is available at `/admin`. It provides an overview, paginated license/user/payment views, license creation, and license revocation. The session token is kept in the current browser tab and expires after eight hours.
+The website dashboard is available at `/admin`. It provides an overview, paginated license/user/payment views, license creation, expiry extension, and license revocation. The session token is kept in the current browser tab and expires after eight hours.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `POST` | `/licenses` | Create a manual license. JSON body: `{ "name", "email", "duration"?, "plan"? }`. `duration` is an optional number of days; omit it for no expiry. `plan` defaults to `MANUAL`. |
+| `POST` | `/licenses` | Create a manual license and email its key. JSON body: `{ "name", "email", "duration"?, "plan"? }`. `duration` is an optional number of days; omit it for no expiry. `plan` defaults to `MANUAL`. Response includes `emailSent`; a failed email does not remove the created license. |
 | `GET` | `/licenses` | List licenses. Optional `status`, `page`, and `limit` query parameters. |
+| `PATCH` | `/licenses/:id/extend` | Extend an expiring license by `{ "days": 30 }`. Adds days from the current expiry (or today if already expired) and reactivates an expired license. Lifetime and revoked licenses cannot be extended. |
 | `PATCH` | `/licenses/:id/revoke` | Revoke by Mongo license ID or license key. |
 | `GET` | `/users` | List distinct license holders and their licenses. |
 | `GET` | `/paying-users` | List distinct customers with at least one successful payment, with payment totals. |

@@ -90,6 +90,7 @@ body:has(.admin-shell) #root,body:has(.admin-login-wrap) #root { min-height: 100
 .status-pending { color: #8c731e; background: #fff8d9; }
 .admin-row-action { border: 0; padding: 5px 7px; color: #a54343; background: transparent; font: inherit; font-size: 10px; font-weight: 700; cursor: pointer; }
 .admin-row-action:hover { text-decoration: underline; }
+.admin-license-actions { white-space: nowrap; }
 .admin-table-footer { display: flex; min-height: 49px; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid #edf0f4; padding: 0 13px; color: #909aab; font-size: 10px; }
 .admin-pagination { display: flex; align-items: center; gap: 9px; }
 .admin-pagination button { min-height: 27px; border: 1px solid #e2e7ee; border-radius: 5px; padding: 0 8px; color: #64718a; background: #fff; font: inherit; cursor: pointer; }

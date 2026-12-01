@@ -5,6 +5,7 @@ const { getEAFileStatus, createEAUploadToken, saveEAFileMetadata, uploadLocalEAF
 const {
     createLicense,
     listLicenses,
+    extendLicense,
     revokeLicense,
     listUsers,
     listPayingUsers,
@@ -14,6 +15,7 @@ const {
 router.use(requireAdmin);
 router.post('/licenses', createLicense);
 router.get('/licenses', listLicenses);
+router.patch('/licenses/:id/extend', extendLicense);
 router.patch('/licenses/:id/revoke', revokeLicense);
 router.get('/ea-file', getEAFileStatus);
 router.post('/ea-file/upload-token', createEAUploadToken);

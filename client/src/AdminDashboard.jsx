@@ -171,7 +171,9 @@ function AdminDashboard() {
       const body = { name: licenseForm.name, email: licenseForm.email, plan: licenseForm.plan }
       if (licenseForm.duration !== '') body.duration = Number(licenseForm.duration)
       const result = await request('/api/admin/licenses', { token, method: 'POST', body: JSON.stringify(body) })
-      setNotice(`License created: ${result.license.licenseKey}`)
+      setNotice(result.emailSent
+        ? `License created and emailed to ${result.license.user.email}. Key: ${result.license.licenseKey}`
+        : `License created, but the email failed to send. Key: ${result.license.licenseKey}. Check the server email settings.`)
       setLicenseForm({ name: '', email: '', plan: 'MANUAL', duration: '' })
       setShowCreate(false)
       await loadRows(token, 1, 'licenses')
@@ -195,6 +197,30 @@ function AdminDashboard() {
       await loadMetrics(token)
     } catch (revokeError) {
       setError(revokeError.message)
+    }
+  }
+
+  async function extendLicense(license) {
+    const input = window.prompt(`Extend ${license.licenseKey} by how many days?`, '30')
+    if (input === null) return
+    const days = Number(input)
+    if (!Number.isInteger(days) || days <= 0) {
+      setError('Enter a positive whole number of days.')
+      return
+    }
+    setError('')
+    setNotice('')
+    try {
+      const result = await request(`/api/admin/licenses/${encodeURIComponent(license._id)}/extend`, {
+        token,
+        method: 'PATCH',
+        body: JSON.stringify({ days }),
+      })
+      setNotice(result.message)
+      await loadRows(token, page, 'licenses')
+      await loadMetrics(token)
+    } catch (extendError) {
+      setError(extendError.message)
     }
   }
 
@@ -242,7 +268,7 @@ function AdminDashboard() {
               {showCreate && section === 'licenses' && <form className="admin-create-form" onSubmit={createLicense}><div className="admin-form-heading"><div><h2>Create a license</h2><p>Issue a new license directly to a customer.</p></div><button type="button" className="admin-icon-button" onClick={() => setShowCreate(false)} aria-label="Close form">×</button></div><div className="admin-form-grid"><label className="admin-field">Customer name<input required value={licenseForm.name} onChange={(event) => setLicenseForm({ ...licenseForm, name: event.target.value })} placeholder="Full name" /></label><label className="admin-field">Email address<input required type="email" value={licenseForm.email} onChange={(event) => setLicenseForm({ ...licenseForm, email: event.target.value })} placeholder="customer@example.com" /></label><label className="admin-field">Plan<select value={licenseForm.plan} onChange={(event) => setLicenseForm({ ...licenseForm, plan: event.target.value })}><option value="MANUAL">Manual</option><option value="BASIC">Monthly</option><option value="SIX_MONTHS">Six months</option><option value="LIFETIME">Lifetime</option></select></label><label className="admin-field">Duration in days <span className="admin-optional">Optional</span><input type="number" min="1" step="1" value={licenseForm.duration} onChange={(event) => setLicenseForm({ ...licenseForm, duration: event.target.value })} placeholder="Leave blank for no expiry" /></label></div><div className="admin-form-actions"><button type="button" className="admin-secondary-button" onClick={() => setShowCreate(false)}>Cancel</button><button className="admin-primary-button" disabled={createBusy}>{createBusy ? 'Creating…' : 'Create license'}</button></div></form>}
 
               <div className="admin-table-toolbar"><label className="admin-search"><span>⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Filter this page…" /></label>{section === 'licenses' && <select className="admin-filter-select" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}><option value="">All statuses</option><option value="ACTIVE">Active</option><option value="EXPIRED">Expired</option><option value="REVOKED">Revoked</option></select>}<button className="admin-secondary-button admin-refresh-button" onClick={() => loadRows()} disabled={busy}>↻ Refresh</button></div>
-              <div className="admin-table-card"><div className="admin-table-scroll"><Table section={section} rows={visibleRows} busy={busy} onRevoke={revokeLicense} /></div><div className="admin-table-footer"><span>{pagination.total ? `Showing ${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, pagination.total)} of ${pagination.total}` : 'No records found'}</span><div className="admin-pagination"><button disabled={page <= 1 || busy} onClick={() => setPage(page - 1)}>← Previous</button><span>Page {page} of {pageCount}</span><button disabled={page >= pageCount || busy} onClick={() => setPage(page + 1)}>Next →</button></div></div></div>
+              <div className="admin-table-card"><div className="admin-table-scroll"><Table section={section} rows={visibleRows} busy={busy} onRevoke={revokeLicense} onExtend={extendLicense} /></div><div className="admin-table-footer"><span>{pagination.total ? `Showing ${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, pagination.total)} of ${pagination.total}` : 'No records found'}</span><div className="admin-pagination"><button disabled={page <= 1 || busy} onClick={() => setPage(page - 1)}>← Previous</button><span>Page {page} of {pageCount}</span><button disabled={page >= pageCount || busy} onClick={() => setPage(page + 1)}>Next →</button></div></div></div>
             </>
           )}
         </div>
@@ -351,11 +377,11 @@ function EAFileManager({ token }) {
   )
 }
 
-function Table({ section, rows, busy, onRevoke }) {
+function Table({ section, rows, busy, onRevoke, onExtend }) {
   if (busy && !rows.length) return <div className="admin-table-empty">Loading records…</div>
   if (!rows.length) return <div className="admin-table-empty"><span>⌕</span><strong>No records to show</strong><small>Try refreshing or changing your filters.</small></div>
 
-  if (section === 'licenses') return <table><thead><tr><th>Customer</th><th>License key</th><th>Plan</th><th>Status</th><th>Expires</th><th>Created</th><th /></tr></thead><tbody>{rows.map((license) => <tr key={license._id}><td><strong>{license.user?.name}</strong><small>{license.user?.email}</small></td><td><code>{license.licenseKey}</code></td><td>{license.plan?.replace('_', ' ')}</td><td><Status>{license.status}</Status></td><td>{date(license.expiresAt)}</td><td>{date(license.createdAt)}</td><td>{license.status !== 'REVOKED' && <button className="admin-row-action danger" onClick={() => onRevoke(license)}>Revoke</button>}</td></tr>)}</tbody></table>
+  if (section === 'licenses') return <table><thead><tr><th>Customer</th><th>License key</th><th>Plan</th><th>Status</th><th>Expires</th><th>Created</th><th /></tr></thead><tbody>{rows.map((license) => <tr key={license._id}><td><strong>{license.user?.name}</strong><small>{license.user?.email}</small></td><td><code>{license.licenseKey}</code></td><td>{license.plan?.replace('_', ' ')}</td><td><Status>{license.status}</Status></td><td>{date(license.expiresAt)}</td><td>{date(license.createdAt)}</td><td className="admin-license-actions">{license.expiresAt && license.status !== 'REVOKED' && <button className="admin-row-action" onClick={() => onExtend(license)}>Extend</button>}{license.status !== 'REVOKED' && <button className="admin-row-action danger" onClick={() => onRevoke(license)}>Revoke</button>}</td></tr>)}</tbody></table>
 
   if (section === 'users') return <table><thead><tr><th>Customer</th><th>Licenses</th><th>First seen</th><th>Last activity</th></tr></thead><tbody>{rows.map((user) => <tr key={user._id}><td><strong>{user.name}</strong><small>{user.email}</small></td><td>{user.licenseCount}</td><td>{date(user.firstSeenAt)}</td><td>{date(user.lastSeenAt)}</td></tr>)}</tbody></table>
 

@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const License = require('../models/License');
 const Payment = require('../models/Payment');
 const { generateLicenseKey } = require('./licenseController');
+const { sendLicenseEmail } = require('../services/emailService');
 
 const pagination = (query) => {
     const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 50, 1), 200);
@@ -32,10 +33,55 @@ const createLicense = async (req, res) => {
             expiresAt
         });
 
-        return res.status(201).json({ success: true, license });
+        let emailSent = true;
+        try {
+            await sendLicenseEmail({
+                name: license.user.name,
+                email: license.user.email,
+                licenseKey: license.licenseKey,
+                plan: license.plan,
+                expiresAt: license.expiresAt,
+                isManual: true
+            });
+        } catch (emailError) {
+            emailSent = false;
+            console.error('Manual license email delivery error:', emailError);
+        }
+
+        return res.status(201).json({
+            success: true,
+            license,
+            emailSent,
+            message: emailSent ? 'License created and emailed to the customer.' : 'License created, but the email could not be sent. Check the email server settings and retry.'
+        });
     } catch (error) {
         console.error('Admin license creation error:', error);
         return res.status(500).json({ success: false, message: 'Unable to create license.' });
+    }
+};
+
+const extendLicense = async (req, res) => {
+    try {
+        const days = Number(req.body?.days);
+        if (!Number.isInteger(days) || days <= 0) {
+            return res.status(400).json({ success: false, message: 'Enter a positive whole number of days.' });
+        }
+
+        const isObjectId = mongoose.isValidObjectId(req.params.id);
+        const selector = isObjectId ? { _id: req.params.id } : { licenseKey: req.params.id };
+        const license = await License.findOne(selector);
+        if (!license) return res.status(404).json({ success: false, message: 'License not found.' });
+        if (license.status === 'REVOKED') return res.status(409).json({ success: false, message: 'A revoked license cannot be extended.' });
+        if (!license.expiresAt) return res.status(409).json({ success: false, message: 'This license has no expiry date.' });
+
+        const extensionBase = Math.max(license.expiresAt.getTime(), Date.now());
+        license.expiresAt = new Date(extensionBase + days * 24 * 60 * 60 * 1000);
+        license.status = 'ACTIVE';
+        await license.save();
+        return res.json({ success: true, message: `License extended by ${days} days.`, license });
+    } catch (error) {
+        console.error('Admin license extension error:', error);
+        return res.status(500).json({ success: false, message: 'Unable to extend license.' });
     }
 };
 
@@ -149,4 +195,4 @@ const listPayments = async (req, res) => {
     }
 };
 
-module.exports = { createLicense, listLicenses, revokeLicense, listUsers, listPayingUsers, listPayments };
+module.exports = { createLicense, listLicenses, extendLicense, revokeLicense, listUsers, listPayingUsers, listPayments };

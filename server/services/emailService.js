@@ -18,7 +18,7 @@ const transporter = nodemailer.createTransport({
     }
 });
 
-const sendLicenseEmail = async ({ name, email, licenseKey, plan, expiresAt }) => {
+const sendLicenseEmail = async ({ name, email, licenseKey, plan, expiresAt, isManual = false }) => {
     return transporter.sendMail({
         from,
         to: email,
@@ -26,7 +26,7 @@ const sendLicenseEmail = async ({ name, email, licenseKey, plan, expiresAt }) =>
         html: `
             <div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:24px;color:#222;">
                 <h2>Welcome to SynesisBot, ${name}!</h2>
-                <p>Your payment was successful. Your license is ready.</p>
+                <p>${isManual ? 'Your license is ready.' : 'Your payment was successful. Your license is ready.'}</p>
 
                 <div style="background:#f4f4f4;padding:20px;border-radius:8px;text-align:center;">
                     <p>Your License Key</p>
