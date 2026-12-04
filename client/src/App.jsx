@@ -13,10 +13,10 @@ const plans = [
 ]
 
 const questions = [
-  ['Which Synesis plan fits me?', 'Choose the plan that works best for you. Get started with monthly access at $20/month, or save with a one-time payment of $100 for 6 months. Want lifetime access? Pay once and enjoy Synesis forever for $3,000.'],
+  ['What is the minimum capital for synesis?', 'Synesis AI uses dynamic lotsize and is automatically adjusted based on the account balance. Get started with $100 minimum capital'],
   ['When do I get my license key?', 'After your payment is confirmed, we create your license and email the key to the address you used at checkout.'],
   ['Can I stop monthly renewals?', 'Yes. Use the cancellation page with your license key and purchase email. Your license remains active through the current paid billing period.'],
-  ['What payment methods are accepted?', 'We securely display the payment methods available to you during checkout.'],
+  ['What platform does synesis run on', 'We currently offer MT5. More platforms coming soon.'],
 ]
 
 const resultImages = Object.entries(import.meta.glob('./assets/results/**/*.{jpg,jpeg,png,webp}', {
